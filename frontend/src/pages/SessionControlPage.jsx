@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import Modal from '../components/ui/Modal.jsx';
+import { createUeSocket } from '../api/ueSocket.js';
 import { useAppData } from '../context/AppContext.jsx';
 import '../styles/session-control.scss';
 
@@ -132,6 +133,23 @@ export default function SessionControlPage() {
   const [sudMessage, setSudMessage] = useState('');
   const [isFinishModalOpen, setIsFinishModalOpen] = useState(false);
   const [sudAfter, setSudAfter] = useState(3);
+  const [ueStatus, setUeStatus] = useState('disconnected');
+  const ueSocketRef = useRef(null);
+
+  useEffect(() => {
+    if (!session?.id) return undefined;
+    const client = createUeSocket({
+      sessionId: session.id,
+      onStatus: setUeStatus,
+    });
+    ueSocketRef.current = client;
+    client.connect();
+
+    return () => {
+      client.close();
+      ueSocketRef.current = null;
+    };
+  }, [session?.id]);
 
   useEffect(() => {
     if (!session || session.status !== 'IN_PROGRESS') {
@@ -234,10 +252,12 @@ export default function SessionControlPage() {
 
     if (isNormalPause) {
       endSessionPause(session.id, activePause.id);
+      ueSocketRef.current?.sendCommand('resume');
       return;
     }
 
     addSessionPause(session.id, 'NORMAL');
+    ueSocketRef.current?.sendCommand('pause', { reason: 'discussion' });
   }
 
   function handleEmergencyPause() {
@@ -245,6 +265,7 @@ export default function SessionControlPage() {
 
     if (isEmergencyPause) {
       endSessionPause(session.id, activePause.id);
+      ueSocketRef.current?.sendCommand('resume');
       return;
     }
 
@@ -253,6 +274,9 @@ export default function SessionControlPage() {
     }
 
     addSessionPause(session.id, 'EMERGENCY');
+    ueSocketRef.current?.sendCommand('emergency_pause', {
+      targetScene: 'Beach_scene',
+    });
   }
 
   function handleSaveSud(status) {
@@ -261,6 +285,10 @@ export default function SessionControlPage() {
     addSudLevel(session.id, {
       value: sudValue,
       status,
+    });
+    ueSocketRef.current?.sendCommand('sud_update', {
+      score: sudValue,
+      stage: status,
     });
 
     setSudMessage(
@@ -288,6 +316,7 @@ export default function SessionControlPage() {
       difficultyLevel: value,
       difficulty: getDifficultyLabel(value),
     });
+    ueSocketRef.current?.sendCommand('set_difficulty', { level: value });
   }
 
   function handleOpenFinishModal() {
@@ -300,6 +329,7 @@ export default function SessionControlPage() {
       endSessionPause(session.id, activePause.id);
     }
 
+    ueSocketRef.current?.sendCommand('end_session');
     finishSession(session.id, Number(sudAfter));
     setIsFinishModalOpen(false);
 
