@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VIVIO — Эмулятор UE 5.8</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #0b0f2a;
+        color: #f3f4f6;
+        padding: 24px;
+      }
+      .card {
+        max-width: 780px;
+        margin: 0 auto;
+        background: #151b3d;
+        border: 1px solid #2e2a55;
+        border-radius: 14px;
+        padding: 20px;
+      }
+      .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+      input, button {
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid #3c3a72;
+        background: #0f1430;
+        color: #fff;
+      }
+      button { background: #6c63ff; border: none; cursor: pointer; font-weight: 600; }
+      button.danger { background: #dc2626; }
+      .badge { padding: 4px 10px; border-radius: 999px; background: #26234d; font-size: 13px; }
+      pre {
+        background: #080b1f;
+        border: 1px solid #242146;
+        border-radius: 10px;
+        padding: 12px;
+        height: 280px;
+        overflow: auto;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h2>Эмулятор VRTherapy (Unreal Engine 5.8)</h2>
+      <div class="row">
+        <input id="wsUrl" size="42" value="ws://127.0.0.1:8765/ws?role=ue5&sessionId=demo" />
+        <button id="connectBtn">Подключиться</button>
+        <span class="badge" id="statusBadge">Отключён</span>
+      </div>
+      <div class="row">
+        <span class="badge">Сцена: <strong id="sceneLabel">L_XRTemplate</strong></span>
+        <span class="badge">Состояние: <strong id="stateLabel">IDLE</strong></span>
+        <span class="badge">Сложность: <strong id="diffLabel">5</strong></span>
+      </div>
+      <div class="row">
+        <button id="hbBtn">Отправить heartbeat (90 FPS)</button>
+        <button class="danger" id="clearBtn">Очистить лог</button>
+      </div>
+      <pre id="log"></pre>
+    </div>
+
+    <script>
+      let ws = null;
+      let currentScene = 'L_XRTemplate';
+      let currentState = 'IDLE';
+
+      const $ = (id) => document.getElementById(id);
+      const log = (text) => {
+        const line = `[${new Date().toLocaleTimeString('ru-RU')}] ${text}\n`;
+        $('log').textContent = line + $('log').textContent;
+      };
+
+      const send = (type, payload = {}) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        const msg = { type, timestamp: new Date().toISOString(), payload };
+        ws.send(JSON.stringify(msg));
+        log('→ ' + JSON.stringify(msg));
+      };
+
+      $('connectBtn').onclick = () => {
+        if (ws) ws.close();
+        ws = new WebSocket($('wsUrl').value);
+        ws.onopen = () => {
+          $('statusBadge').textContent = 'Подключён';
+          log('Соединение установлено с VIVIO Bridge');
+          send('state_changed', { state: currentState });
+        };
+        ws.onclose = () => {
+          $('statusBadge').textContent = 'Отключён';
+          log('Соединение закрыто');
+        };
+        ws.onmessage = (event) => {
+          log('← ' + event.data);
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.type === 'load_scene' && msg.payload?.scene) {
+              currentScene = msg.payload.scene;
+              currentState = 'RUNNING';
+              $('sceneLabel').textContent = currentScene;
+              $('stateLabel').textContent = currentState;
+              send('scene_loaded', { scene: currentScene });
+            } else if (msg.type === 'pause') {
+              currentState = 'PAUSED';
+              $('stateLabel').textContent = currentState;
+              send('state_changed', { state: currentState });
+            } else if (msg.type === 'emergency_pause') {
+              currentScene = msg.payload?.targetScene || 'Beach_scene';
+              currentState = 'EMERGENCY';
+              $('sceneLabel').textContent = currentScene;
+              $('stateLabel').textContent = currentState;
+              send('scene_loaded', { scene: currentScene });
+              send('state_changed', { state: currentState });
+            } else if (msg.type === 'resume') {
+              currentState = 'RUNNING';
+              $('stateLabel').textContent = currentState;
+              send('state_changed', { state: currentState });
+            } else if (msg.type === 'set_difficulty' && msg.payload?.level != null) {
+              $('diffLabel').textContent = String(msg.payload.level);
+            }
+          } catch {}
+        };
+      };
+
+      $('hbBtn').onclick = () => send('heartbeat', { fps: 90, scene: currentScene, state: currentState });
+      $('clearBtn').onclick = () => ($('log').textContent = '');
+    </script>
+  </body>
+</html>
