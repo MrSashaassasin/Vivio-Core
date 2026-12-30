@@ -1,0 +1,24 @@
+services:
+  bridge:
+    build: ./bridge
+    container_name: vivio-bridge
+    ports:
+      - "8765:8765"
+    environment:
+      - PORT=8765
+      - VIVIO_DATA_PATH=/data/vivio_store.json
+    volumes:
+      - vivio_data:/data
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: vivio-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - bridge
+    restart: unless-stopped
+
+volumes:
+  vivio_data:

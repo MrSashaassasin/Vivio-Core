@@ -1,8 +1,8 @@
 [package]
 name = "vivio-bridge"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Local WebSocket bridge between VIVIO control UI (Tauri/React PWA) and Unreal Engine 5.8"
+description = "VIVIO local backend: JSON CRUD API, Token auth, WebSocket bridge for UE 5.8, and CLI fixtures"
 
 [dependencies]
 axum = { version = "0.7", features = ["ws"] }
@@ -13,3 +13,4 @@ tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["cors"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
+uuid = { version = "1", features = ["v4"] }
