@@ -533,3 +533,36 @@ async fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seed_fixtures_creates_demo_data() {
+        let mut temp_path = std::env::temp_dir();
+        temp_path.push(format!("vivio_test_{}.json", Uuid::new_v4()));
+
+        let data = seed_fixtures(&temp_path).expect("seed should succeed");
+        assert_eq!(data.patients.len(), 3);
+        assert_eq!(data.sessions.len(), 3);
+        assert!(temp_path.exists());
+
+        let loaded = load_store(&temp_path);
+        assert_eq!(loaded.patients[0].id, "pat-1");
+
+        let _ = fs::remove_file(&temp_path);
+    }
+
+    #[test]
+    fn extract_bearer_parses_valid_and_invalid_headers() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(extract_bearer(&headers), None);
+
+        headers.insert("authorization", "Basic abc123".parse().unwrap());
+        assert_eq!(extract_bearer(&headers), None);
+
+        headers.insert("authorization", "Bearer secret-token".parse().unwrap());
+        assert_eq!(extract_bearer(&headers), Some("secret-token".to_string()));
+    }
+}
